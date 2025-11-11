@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Folyamatábra Drag & Drop</title>
+    
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            padding: 20px;
+        }
+
+        h2 {
+            text-align: center;
+            color: #333;
+        }
+
+        /* A fő konténer, ami tartalmazza a választható elemeket és a folyamatábrát */
+        .main-container {
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        /* A választható elemek doboza */
+        #source-container {
+            width: 45%;
+            min-width: 300px;
+            padding: 10px;
+            background-color: #fff;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        
+        #source-list {
+            min-height: 200px; /* Hely, ahova vissza lehet húzni az elemeket */
+        }
+
+        /* A folyamatábra doboza */
+        #flowchart-container {
+            width: 45%;
+            min-width: 300px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* A drag-and-drop elemek (a szövegek) */
+        .draggable-item {
+            padding: 12px;
+            margin: 8px;
+            background-color: #f0f8ff;
+            border: 1px solid #b0c4de;
+            border-radius: 5px;
+            cursor: grab; /* Mutatja, hogy megfogható */
+            transition: background-color 0.2s, border-color 0.2s;
+            font-size: 0.9em;
+        }
+
+        /* Amikor épp húzzuk az elemet */
+        .draggable-item.dragging {
+            opacity: 0.5;
+            background-color: #d0e0f0;
+        }
+
+        /* A cél-négyzetek (ahova húzni kell) */
+        .drop-target {
+            width: 90%;
+            min-height: 60px; /* Elég magas, hogy 2 sornak tűnjön */
+            padding: 10px;
+            border: 2px dashed #007bff; /* Kék szaggatott szegély */
+            background-color: #fafafa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+
+        /* Nyíl a négyzetek között */
+        .arrow {
+            font-size: 24px;
+            color: #007bff;
+            margin: 5px 0;
+        }
+        
+        /* Stílus, amikor egy elem a cél felett van */
+        .drop-target.drag-over {
+            background-color: #e6f7ff;
+            border-color: #0056b3;
+        }
+
+        /* A szöveg stílusa, ha JÓ helyre került */
+        .draggable-item.correct {
+            color: green;
+            border-color: green;
+            font-weight: bold;
+        }
+
+        /* A szöveg stílusa, ha ROSSZ helyre került */
+        .draggable-item.incorrect {
+            color: red;
+            border-color: red;
+            font-weight: bold;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h2>Feladat: Húzza a szövegeket a megfelelő sorrendbe!</h2>
+
+    <div class="main-container">
+        
+        <div id="source-container">
+            <h3>Választható szövegek</h3>
+            <div id="source-list">
+                </div>
+        </div>
+
+        <div id="flowchart-container">
+            <h3>Folyamatábra</h3>
+            </div>
+
+    </div>
+
+    <script>
+        // A 6 megadott szöveg a helyes sorrendben
+        const correctOrderTexts = [
+            "a király fiának adja az ország keleti részét; családi háborúskodás, a király tekintélye gyengül",
+            "a bárók helyi hatalmának megnövekedése",
+            "lázadások a mindenkori király ellen",
+            "a király a köznemesekkel és az egyházzal együtt hoz báróellenes döntéseket",
+            "a bárók részállamokat hoznak létre",
+            "az utolsó Árpád-házi király örökös nélkül hal meg"
+        ];
+
+        // Várakozás, amíg a HTML betöltődik
+        document.addEventListener('DOMContentLoaded', () => {
+
+            const sourceList = document.getElementById('source-list');
+            const flowchartContainer = document.getElementById('flowchart-container');
+            let draggedItem = null; // A jelenleg húzott elem tárolása
+
+            // 1. A folyamatábra (cél-négyzetek) létrehozása
+            correctOrderTexts.forEach((_, index) => {
+                // A cél-négyzet létrehozása
+                const dropTarget = document.createElement('div');
+                dropTarget.classList.add('drop-target');
+                // Adat-attribútummal tároljuk a helyes indexet (0, 1, 2, ...)
+                dropTarget.dataset.correctIndex = index;
+                
+                flowchartContainer.appendChild(dropTarget);
+
+                // Nyíl hozzáadása, kivéve az utolsó elem után
+                if (index < correctOrderTexts.length - 1) {
+                    const arrow = document.createElement('div');
+                    arrow.classList.add('arrow');
+                    arrow.innerHTML = '&#x2193;'; // Lefelé mutató nyíl HTML kódja
+                    flowchartContainer.appendChild(arrow);
+                }
+            });
+
+            // 2. A választható elemek (szövegek) létrehozása és összekeverése
+            const itemsToShuffle = correctOrderTexts.map((text, index) => ({
+                text: text,
+                originalIndex: index // Tároljuk az eredeti (helyes) indexet
+            }));
+
+            // Keverés
+            const shuffledItems = itemsToShuffle.sort(() => Math.random() - 0.5);
+
+            // Kevert elemek hozzáadása a forrás listához
+            shuffledItems.forEach(item => {
+                const itemElement = document.createElement('div');
+                itemElement.classList.add('draggable-item');
+                itemElement.draggable = true;
+                itemElement.innerText = item.text;
+                // Az azonosításhoz tároljuk az eredeti, helyes indexet
+                itemElement.dataset.originalIndex = item.originalIndex;
+                sourceList.appendChild(itemElement);
+            });
+
+
+            // 3. Drag & Drop eseménykezelők
+            
+            // Eseménykezelők a HÚZHATÓ elemekre
+            const draggables = document.querySelectorAll('.draggable-item');
+            draggables.forEach(item => {
+                item.addEventListener('dragstart', (e) => {
+                    draggedItem = e.target; // Eltároljuk, hogy melyik elemet húzzuk
+                    setTimeout(() => e.target.classList.add('dragging'), 0); // Stílus (kicsit átlátszó lesz)
+                });
+
+                item.addEventListener('dragend', (e) => {
+                    e.target.classList.remove('dragging'); // Stílus eltávolítása
+                    draggedItem = null;
+                });
+            });
+
+            // Eseménykezelők a CÉL-területekre (négyzetek)
+            const dropTargets = document.querySelectorAll('.drop-target');
+            dropTargets.forEach(target => {
+                target.addEventListener('dragover', (e) => {
+                    e.preventDefault(); // Alapértelmezett viselkedés tiltása (elengedhetetlen!)
+                    e.target.classList.add('drag-over');
+                });
+
+                target.addEventListener('dragleave', (e) => {
+                    e.target.classList.remove('drag-over');
+                });
+
+                target.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    e.target.classList.remove('drag-over');
+                    
+                    if (!draggedItem) return;
+
+                    // Ha már van elem a célban, visszaküldjük a forráslistába
+                    if (e.target.children.length > 0) {
+                        const existingItem = e.target.firstElementChild;
+                        existingItem.classList.remove('correct', 'incorrect');
+                        sourceList.appendChild(existingItem);
+                    }
+
+                    // A húzott elem elhelyezése a célban
+                    e.target.appendChild(draggedItem);
+
+                    // Ellenőrzés (validáció)
+                    validateItem(draggedItem, e.target);
+                });
+            });
+            
+            // Eseménykezelő a FORRÁS-listára (hogy vissza lehessen húzni)
+            sourceList.addEventListener('dragover', (e) => {
+                e.preventDefault();
+            });
+
+            sourceList.addEventListener('drop', (e) => {
+                e.preventDefault();
+                if (draggedItem) {
+                    // Ha visszahúzzuk, eltávolítjuk a zöld/piros színt
+                    draggedItem.classList.remove('correct', 'incorrect');
+                    sourceList.appendChild(draggedItem);
+                }
+            });
+
+            // Ellenőrző funkció
+            function validateItem(item, target) {
+                const draggedIndex = item.dataset.originalIndex;
+                const targetIndex = target.dataset.correctIndex;
+
+                if (draggedIndex === targetIndex) {
+                    // Helyes sorrend
+                    item.classList.add('correct');
+                    item.classList.remove('incorrect');
+                } else {
+                    // Helytelen sorrend
+                    item.classList.add('incorrect');
+                    item.classList.remove('correct');
+                }
+            }
+
+        });
+    </script>
+
+</body>
+</html>
